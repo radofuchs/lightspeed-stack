@@ -7,10 +7,9 @@ service:
   color_log: true
   access_log: true
 ogx:
-  # Server mode - connects to separate OGX service
-  use_as_library_client: false
-  url: http://${env.E2E_OGX_HOSTNAME}:8321
-  api_key: xyzzy
+  use_as_library_client: true
+  config:
+    profile: run.yaml
 user_data_collection:
   feedback_enabled: true
   feedback_storage: "/tmp/data/feedback"
@@ -19,14 +18,16 @@ user_data_collection:
 authentication:
   module: "noop"
 inference:
-  default_provider: openai
-  default_model: gpt-5.6-luna
+  default_provider: vllm
+  default_model: ${env.VLLM_MODEL}
   providers:
-    - type: openai
-      id: openai
-      api_key_env: OPENAI_API_KEY
+    - type: vllm
+      id: vllm
+      skip_model_discovery: true
       allowed_models:
-        - ${env.E2E_OPENAI_MODEL:=gpt-5.6-luna}
+        - name: ${env.VLLM_MODEL}
+          provider_model_id: ${env.VLLM_MODEL}
+          model_type: llm
 rag:
   byok:
     stores:
@@ -41,11 +42,3 @@ rag:
     tool:
       sources:
         - e2e-test-docs
-
-shields:
-  - name: pii-redaction
-    provider_id: redaction
-    config:
-      rules:
-        - pattern: '\d+'
-          replacement: '[NUM]'

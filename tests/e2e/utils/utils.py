@@ -19,7 +19,7 @@ from tests.e2e.utils.prow_utils import (
     wait_for_pod_health,
 )
 
-_DEFAULT_CLUSTER_LIGHTSPEED_CONFIG_DIR = "tests/e2e/configuration/server-mode"
+_DEFAULT_LIGHTSPEED_CONFIG_DIR = "tests/e2e/configuration/library-mode"
 
 
 def _e2e_repo_root() -> str:
@@ -117,15 +117,15 @@ def cluster_lightspeed_config_dir() -> str:
 
     Paths are relative to the repository root. Pipelines set
     ``E2E_LIGHTSPEED_CONFIG_DIR`` explicitly so local and CI agree on one variable;
-    when unset, defaults to ``tests/e2e/configuration/server-mode``.
+    when unset, defaults to ``tests/e2e/configuration/library-mode``.
 
     Returns:
         Non-empty repo-relative directory path.
 
     """
-    raw = os.getenv("E2E_LIGHTSPEED_CONFIG_DIR", _DEFAULT_CLUSTER_LIGHTSPEED_CONFIG_DIR)
+    raw = os.getenv("E2E_LIGHTSPEED_CONFIG_DIR", _DEFAULT_LIGHTSPEED_CONFIG_DIR)
     stripped = raw.strip()
-    return stripped or _DEFAULT_CLUSTER_LIGHTSPEED_CONFIG_DIR
+    return stripped or _DEFAULT_LIGHTSPEED_CONFIG_DIR
 
 
 def cluster_lightspeed_config_path(filename: str) -> str:

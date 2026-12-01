@@ -7,6 +7,11 @@ cd "$(dirname "$0")/../../.."
 # Timestamps to pinpoint where time is spent (e.g. if Prow 2h timeout is hit)
 ts() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 
+if [[ "${RUNNING_PROW:-}" == "true" ]]; then
+  export E2E_DEPLOYMENT_MODE="${E2E_DEPLOYMENT_MODE:-library}"
+  export E2E_LIGHTSPEED_CONFIG_DIR="${E2E_LIGHTSPEED_CONFIG_DIR:-tests/e2e/configuration/library-mode}"
+fi
+
 # FAISS_VECTOR_STORE_ID should be exported by pipeline.sh or pipeline-konflux.sh
 if [ -z "$FAISS_VECTOR_STORE_ID" ]; then
     echo "❌ FAISS_VECTOR_STORE_ID is not set - should be exported by the OpenShift E2E pipeline"

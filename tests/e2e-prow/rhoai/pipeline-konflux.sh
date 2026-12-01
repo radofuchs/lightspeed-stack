@@ -232,7 +232,7 @@ log "✅ llama-stack-app-root PVC created"
 
 # Configurable config paths: default to OpenAI, override for RHEL AI / vLLM.
 LLAMA_STACK_CONFIG="${LLAMA_STACK_CONFIG:-$REPO_ROOT/tests/e2e/configs/run-ci.yaml}"
-LCS_CONFIG="${LCS_CONFIG:-$REPO_ROOT/tests/e2e/configuration/server-mode/lightspeed-stack.yaml}"
+LCS_CONFIG="${LCS_CONFIG:-$REPO_ROOT/tests/e2e/configuration/library-mode/lightspeed-stack.yaml}"
 log "OGX config: $LLAMA_STACK_CONFIG"
 log "LCS config: $LCS_CONFIG"
 oc create configmap llama-stack-config -n "$NAMESPACE" \

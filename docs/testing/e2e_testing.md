@@ -55,8 +55,7 @@ tests/e2e/
 │       ├── rbac.py              # RBAC steps
 │       └── ...
 ├── configuration/               # Lightspeed-stack configs used by E2E (local Docker)
-│   ├── server-mode/             # When OGX runs in separate process
-│   └── library-mode/            # When OGX is in-process
+│   └── library-mode/            # OGX in-process (unified config)
 ├── configs/                     # OGX run configs (run-ci.yaml, etc.)
 ├── utils/
 │   ├── utils.py                 # restart_container, switch_config, wait_for_container_health, etc.
@@ -134,7 +133,7 @@ uv run behave tests/e2e/features/query.feature --tags=-skip
 uv run behave tests/e2e/features/query.feature --tags=Authorized
 
 # Exclude a tag
-uv run behave tests/e2e/features/health.feature --tags=-skip-in-library-mode
+uv run behave tests/e2e/features/health.feature
 ```
 
 ---
@@ -170,7 +169,7 @@ config (or export it in your shell if you use `${env.GUARDIAN_API_KEY}`).
 In the shields config for your deployment mode, replace the mock `url`
 with the APIcast Guardian endpoint and add the key:
 
-- Server mode: `tests/e2e/configuration/server-mode/lightspeed-stack-shields.yaml`
+- Shields: `tests/e2e/configuration/library-mode/lightspeed-stack-shields.yaml`
 - Library mode: `tests/e2e/configuration/library-mode/lightspeed-stack-shields.yaml`
 
 ```yaml
@@ -246,7 +245,7 @@ export EXTERNAL_PROVIDERS_DIR="$(pwd)/providers/resources/external_providers"
 export RH_SERVER_OKP=http://localhost:8081/solr
 
 uv run python src/ogx_configuration.py \
-  -c tests/e2e/configuration/server-mode/lightspeed-stack-okp-offline.yaml \
+  -c tests/e2e/configuration/library-mode/lightspeed-stack-okp-offline.yaml \
   -i run.yaml \
   -o run_enriched.yaml
 ```
@@ -268,7 +267,7 @@ Same `CONFIG` as `-c` in step 1. `make run-ogx` starts LCS only (`CONFIG=`, not 
 export RH_SERVER_OKP=http://localhost:8081/solr
 export E2E_LLAMA_HOSTNAME=localhost
 LIGHTSPEED_STACK_LOG_LEVEL=DEBUG make run-ogx \
-  CONFIG=tests/e2e/configuration/server-mode/lightspeed-stack-okp-offline.yaml
+  CONFIG=tests/e2e/configuration/library-mode/lightspeed-stack-okp-offline.yaml
 ```
 
 ### 4. Run the matching Behave scenario
@@ -287,7 +286,7 @@ For another YAML (`lightspeed-stack-okp-online.yaml`, tool RAG, and so on), repe
 
 | Variable                        | Default     | Description                                                                                                                               |
 |---------------------------------|-------------|-------------------------------------------------------------------------------------------------------------------------------------------|
-| `E2E_DEPLOYMENT_MODE`           | `server`    | `server` or `library`. Drives config paths and which scenarios run (e.g. `@skip-in-library-mode`).                                        |
+| `E2E_DEPLOYMENT_MODE`           | `library`   | E2E runs library mode only (`configuration/library-mode/`).                                                                               |
 | `E2E_LSC_HOSTNAME`              | `localhost` | Host of the Lightspeed Core Stack API.                                                                                                    |
 | `E2E_LSC_PORT`                  | `8080`      | Port of the Lightspeed Core Stack API.                                                                                                    |
 | `E2E_OGX_HOSTNAME`            | `localhost` | Host of the OGX service (server mode). GitHub Actions repo variable: `E2E_LLAMA_HOSTNAME` (compose maps it here). |
@@ -308,12 +307,16 @@ For local Docker runs, defaults are usually enough. Override when the stack is o
 
 ---
 
-## Deployment Modes: Server vs Library
+## Deployment mode (library only)
 
-- **Server mode** (`E2E_DEPLOYMENT_MODE=server`): Lightspeed Core Stack talks to a **separate** OGX service (e.g. `OGX` container). Configs under `configuration/server-mode/` are used. Scenarios that need a dedicated OGX container (e.g. "OGX unreachable") run; those tagged `@skip-in-library-mode` run as well.
-- **Library mode** (`E2E_DEPLOYMENT_MODE=library`): OGX runs **in-process** with the app. Configs under `configuration/library-mode/` are used. Scenarios tagged `@skip-in-library-mode` are skipped (no separate OGX to disrupt or query for shields).
+E2E uses **library mode**: OGX runs in-process with Lightspeed Core Stack.
+Configs live under `tests/e2e/configuration/library-mode/`.
 
-Mode is set in `before_all` from `E2E_DEPLOYMENT_MODE` and stored as `context.is_library_mode`.
+`before_all` sets `context.deployment_mode` and `context.is_library_mode` from
+`E2E_DEPLOYMENT_MODE` (default `library`).
+
+Classic Prow `pipeline.sh` still deploys a separate OGX pod for bootstrap only;
+scenario configs on the runner use `library-mode/` when `RUNNING_PROW` is set.
 
 ---
 
@@ -328,11 +331,10 @@ All tag behaviour is implemented in **`features/environment.py`**: the hooks (`b
 | `@skip`                         | Scenario is skipped (reason: "Marked with @skip"). Use for broken or WIP scenarios.                                                                     |
 | `@konflux-only`                 | Skipped unless `E2E_KONFLUX_E2E=1`. Used by `okp_rag.feature`.                                                                           |
 | `@cfg_okp`                      | OKP Solr RAG. Konflux deploys OKP in `before_feature`. Local: [Running OKP RAG tests locally](#running-okp-rag-tests-locally).            |
-| `@skip-in-library-mode`         | Scenario is skipped when `E2E_DEPLOYMENT_MODE=library`. Used for tests that require a separate OGX (e.g. connection disruption).                |
 | `@local`                        | Skipped unless running in "local" mode (context flag).                                                                                                  |
 | `@InvalidFeedbackStorageConfig` | Before scenario: switch to invalid-feedback-storage config and restart container. After: restore feature config and restart.                            |
 | `@NoCacheConfig`                | Before scenario: switch to no-cache config and restart. After: restore and restart.                                                                     |
-| `@disable-shields`              | (If used) Before scenario: unregister shield (e.g. llama-guard) via OGX API; after: re-register. **Server mode only**; skipped in library mode. |
+| `@disable-shields`              | (If used) Before scenario: unregister shield via admin API; after: re-register.                                                             |
 | `@Authorized`                   | Feature-level: use auth-noop-token config for the whole feature; restore in after_feature.                                                              |
 | `@RBAC`                         | Feature-level: use RBAC config; restore in after_feature.                                                                                               |
 | `@RHIdentity`                   | Feature-level: use RH identity config; restore in after_feature.                                                                                        |
@@ -344,22 +346,11 @@ All tag behaviour is implemented in **`features/environment.py`**: the hooks (`b
 | `@TLSCipher`                    | Selection: cipher suite configuration scenarios.                                                                                                         |
 
 
-### Multiple Tags and Skip Comment
-
-You can put several tags on one scenario. To document why a scenario is skipped, add a Gherkin comment above the tags:
-
-```gherkin
-  # Only in server mode; OGX is in-process in library mode
-  @skip-in-library-mode
-  @skip
-  Scenario: Check if service report proper readiness when OGX is not available
-```
-
 ### Hooks (environment.py)
 
 - **before_all**: Sets `deployment_mode`, `is_library_mode`, detects or overrides `default_model` / `default_provider`, sets `faiss_vector_store_id`.
 - **before_feature**: Applies feature-level config and restarts container for `Authorized`, `RBAC`, `RHIdentity`, `Feedback`, `MCP`.
-- **before_scenario**: Skips scenarios for `@skip`, `@local`, `@skip-in-library-mode`; applies scenario config for `InvalidFeedbackStorageConfig` / `NoCacheConfig`.
+- **before_scenario**: Skips scenarios for `@skip`, `@local`, `@konflux-only`; applies scenario config for `InvalidFeedbackStorageConfig` / `NoCacheConfig`.
 - **after_scenario**: Restores OGX if it was disrupted; restores config and restarts for scenario config tags.
 - **after_feature**: Restores config and restarts for `Authorized`, `RBAC`, `RHIdentity`, `MCP`; deletes feedback conversations for `Feedback`.
 
@@ -367,7 +358,7 @@ You can put several tags on one scenario. To document why a scenario is skipped,
 
 ## Configuration Files
 
-- **Lightspeed-stack**: Under `tests/e2e/configuration/server-mode/` and `library-mode/`. Switched via `switch_config()` and copied into the container's config path (or applied via ConfigMap in Prow). Bootstrap: `lightspeed-stack.yaml`; variants: `lightspeed-stack-default.yaml`, `lightspeed-stack-authorized.yaml`, `lightspeed-stack-rbac.yaml`, etc. (see `tests/e2e/configuration/grouped/README.md`).
+- **Lightspeed-stack**: Under `tests/e2e/configuration/library-mode/`. Switched via `switch_config()` and copied into the container's config path (or applied via ConfigMap in Prow). Bootstrap: `lightspeed-stack.yaml`; variants: `lightspeed-stack-default.yaml`, `lightspeed-stack-authorized.yaml`, `lightspeed-stack-rbac.yaml`, etc. (see `tests/e2e/configuration/README.md`).
 - **OGX**: Under `tests/e2e/configs/` (e.g. `run-ci.yaml`). Used by the OGX container; not switched by Behave step-by-step, but the stack is started with the appropriate run config.
 
 See `tests/e2e/configuration/README.md` for a short description of each config.
@@ -476,7 +467,7 @@ Here, **Given** sets state, **When** performs the HTTP call, **Then** and **And*
 
 | Syntax        | Meaning                                                                                                      | Example                                         |
 |---------------|--------------------------------------------------------------------------------------------------------------|-------------------------------------------------|
-| **@tag**      | Tag for filtering or hooks. Above Feature (applies to all scenarios) or above Scenario (that scenario only). | `@Authorized`, `@skip`, `@skip-in-library-mode` |
+| **@tag**      | Tag for filtering or hooks. Above Feature (applies to all scenarios) or above Scenario (that scenario only). | `@Authorized`, `@skip`, `@cfg_*` |
 | **# comment** | Gherkin comment. Ignored by Behave. Use to explain why a scenario is skipped or to document a scenario.      | `# Only in server mode` above a scenario        |
 
 
@@ -536,10 +527,10 @@ The integration side of this boundary is described in
 ## Writing New Scenarios
 
 1. **Confirm the scenario is e2e at all** — see [Choosing the Test Layer](#choosing-the-test-layer-e2e-or-integration). Then **choose or add a feature file** under `tests/e2e/features/` and use existing steps where possible. If you add a new file, **add it to `tests/e2e/test_list.txt`** so the suite runs it. 
-2. **Use tags** for mode-dependent or config-dependent behavior (`@skip-in-library-mode`, `@Authorized`, etc.). **Adding a tag that switches configuration** (e.g. a new feature-level or scenario-level config) usually means you must also add or change a **Lightspeed Stack config** file under `configuration/server-mode/` or `library-mode/` and wire the tag in `environment.py` (e.g. in `before_feature` / `after_feature` or `before_scenario` / `after_scenario`) so the config is applied and the container restarted when the tag is active.
+2. **Use tags** for config-dependent behavior (`@Authorized`, `@cfg_*`, etc.). **Adding a tag that switches configuration** usually means you must also add or change a **Lightspeed Stack config** file under `configuration/library-mode/` and wire the tag in `environment.py` (e.g. in `before_feature` / `after_feature` or `before_scenario` / `after_scenario`) so the config is applied and the container restarted when the tag is active.
 3. **Use placeholders** `{MODEL}` and `{PROVIDER}` in request bodies so the same scenario works with different backends.
 4. **Add step definitions** in the appropriate `features/steps/*.py` if you need new steps; reuse `context` for host, port, auth, and responses.
-5. **Optional**: If the scenario needs a dedicated config, add a new YAML under `configuration/server-mode/` (and optionally `library-mode/`), add an entry to `_CONFIG_PATHS` in `environment.py`, and handle the tag in the before/after hooks so the config is switched and the lightspeed-stack container is restarted.
+5. **Optional**: If the scenario needs a dedicated config, add a new YAML under `configuration/library-mode/`, add an entry to `_CONFIG_PATHS` in `environment.py`, and handle the tag in the before/after hooks so the config is switched and the lightspeed-stack container is restarted.
 6. **Run** with `uv run make test-e2e` or a targeted `behave` command; exclude `@skip` with `--tags=-skip` if needed.
 
 ---
@@ -551,7 +542,7 @@ The integration side of this boundary is described in
 - **Readonly database (SQLite) in OGX**: If the RAG KV DB is on a bind-mounted path that becomes read-only (e.g. after restart), move it to a named volume (e.g. via `KV_RAG_PATH` in docker-compose) so writes succeed.
 - **ChunkedEncodingError on streaming_query**: The step for streaming_query uses `stream=True` and consumes the stream; if you add new streaming steps, avoid reading the full response with `response.content` and use the same stream-reading pattern so a server close after an error event does not raise.
 - **Event loop is closed (httpx/AsyncClient)**: In E2E, any code that creates an `AsyncOgxClient` (e.g. for shields) must close it (e.g. `await client.close()`) in a `finally` block before the event loop is torn down (e.g. before `asyncio.run()` returns).
-- **Scenarios skipped**: Check tags (`@skip`, `@skip-in-library-mode`, `@local`, `@konflux-only`) and `E2E_DEPLOYMENT_MODE`; ensure the scenario is not excluded by `--tags=-skip` (or the opposite if you intend to run only skipped scenarios for debugging).
+- **Scenarios skipped**: Check tags (`@skip`, `@local`, `@konflux-only`) and `E2E_DEPLOYMENT_MODE`; ensure the scenario is not excluded by `--tags=-skip` (or the opposite if you intend to run only skipped scenarios for debugging).
 - **Granite Guardian 403 / "Authentication failed"**: CI uses `mock-guardian` and needs no key. For a local real-model run, generate a key from [Models.corp Sandbox API Access](https://redhathub.service-now.com/hub?id=sc_cat_item&sys_id=882ad1b71bebd610b6ccea45624bcb3d&table=sc_cat_item&searchTerm=Models.corp%20Sandbox%20API%20Access) and put it in the shield YAML `api_key` (do not commit it). See [Granite Guardian: mock vs real](#granite-guardian-mock-ci-vs-real-model-local).
 
 For more on test structure and commands, see the main project guide (`CLAUDE.md`) and `tests/e2e/features/steps/README.md`.

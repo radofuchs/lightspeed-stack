@@ -75,12 +75,12 @@ def before_all(context: Context) -> None:
     Initialize global test environment before the test suite runs.
 
     Sets context.deployment_mode from the E2E_DEPLOYMENT_MODE environment
-    variable (default "server") and context.is_library_mode accordingly.
+    variable (default "library") and context.is_library_mode accordingly.
 
     Attempts to detect a default LLM model and provider via
     _fetch_models_from_service() and stores results in context.default_model
     and context.default_provider; if detection fails, falls back to
-    ``FALLBACK_MODEL`` / ``FALLBACK_PROVIDER`` (aligned with server-mode e2e YAML).
+    ``FALLBACK_MODEL`` / ``FALLBACK_PROVIDER`` (aligned with library-mode e2e YAML).
 
     Parameters:
     ----------
@@ -98,7 +98,7 @@ def before_all(context: Context) -> None:
         )
 
     # Detect deployment mode from environment variable
-    context.deployment_mode = os.getenv("E2E_DEPLOYMENT_MODE", "server").lower()
+    context.deployment_mode = os.getenv("E2E_DEPLOYMENT_MODE", "library").lower()
     context.is_library_mode = context.deployment_mode == "library"
 
     # Get first LLM model from running service
@@ -189,9 +189,7 @@ def before_scenario(context: Context, scenario: Scenario) -> None:
 
     Skips the scenario if it has the `skip` tag, if it has the `local` tag
     while the test run is not in local mode, if it has `konflux-only` when
-    ``E2E_KONFLUX_E2E`` is not ``1``, if it has `skip-in-library-mode` when
-    running in library mode, or if it has `skip-in-server-mode` when running
-    in server mode. Scenario-specific Lightspeed YAML is applied in the
+    ``E2E_KONFLUX_E2E`` is not ``1``. Scenario-specific Lightspeed YAML is applied in the
     feature files (``The service uses the ... configuration`` steps).
     """
     if "skip" in scenario.effective_tags:
@@ -202,22 +200,6 @@ def before_scenario(context: Context, scenario: Scenario) -> None:
         return
     if "konflux-only" in scenario.effective_tags and not is_konflux_environment():
         scenario.skip("Skipped outside Konflux (requires E2E_KONFLUX_E2E=1)")
-        return
-
-    # Skip scenarios that require separate OGX container in library mode
-    if context.is_library_mode and "skip-in-library-mode" in scenario.effective_tags:
-        scenario.skip("Skipped in library mode (no separate OGX container)")
-        return
-
-    # Skip scenarios that rely on a non-default BYOK store. Only library mode
-    # re-enriches the (in-process) OGX with the active config's byok_rag
-    # on restart; in server mode the external OGX keeps its startup
-    # config, so a feature-specific store would not be loaded.
-    if not context.is_library_mode and "skip-in-server-mode" in scenario.effective_tags:
-        scenario.skip(
-            "Skipped in server mode (feature-specific BYOK store is not loaded "
-            "into the external OGX service)"
-        )
         return
 
     # Skip scenarios that depend on services not deployed in Prow/OpenShift
@@ -419,8 +401,6 @@ def after_feature(context: Context, feature: Feature) -> None:
         if _restore_config_after_feature_enabled():
             switch_config(backup_path)
             remove_config_backup(backup_path)
-            if not context.is_library_mode:
-                restart_container("ogx")
             # restart_container hard-fails for lightspeed-stack when the
             # service does not accept HTTP in time. That is right inside a
             # scenario, but this runs in after_feature: an exception here is a
